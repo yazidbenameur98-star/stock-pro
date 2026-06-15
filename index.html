@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stock — Marrakech</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #f7f6f3; --surface: #ffffff; --surface2: #f0efe9;
+    --border: #e2e0d8; --border2: #ccc9be;
+    --text: #1a1917; --text2: #6b6860; --text3: #9c9a94;
+    --accent: #2d6a4f; --accent-light: #e8f4ee; --accent-dark: #1b4332;
+    --warn: #92400e; --warn-light: #fef3c7;
+    --danger: #991b1b; --danger-light: #fee2e2;
+    --radius: 8px; --radius-lg: 12px;
+  }
+  body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+  /* LOADER */
+  #loader { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 999; gap: 16px; }
+  .spinner { width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #loader p { font-size: 14px; color: var(--text3); }
+
+  /* TOPBAR */
+  .topbar { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 2rem; height: 56px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 50; }
+  .logo { font-size: 15px; font-weight: 600; letter-spacing: -0.02em; }
+  .logo span { color: var(--accent); }
+  .date-badge { font-size: 12px; color: var(--text3); background: var(--surface2); border: 1px solid var(--border); padding: 3px 10px; border-radius: 20px; margin-left: 10px; }
+  .sync-dot { width: 8px; height: 8px; border-radius: 50%; background: #ccc; display: inline-block; margin-left: 8px; vertical-align: middle; transition: background 0.3s; }
+  .sync-dot.ok { background: #22c55e; }
+  .sync-dot.syncing { background: #f59e0b; animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .topbar-right { display: flex; align-items: center; gap: 8px; }
+  .btn { padding: 7px 14px; border-radius: var(--radius); font-size: 13px; font-weight: 500; cursor: pointer; border: 1px solid var(--border2); background: var(--surface); color: var(--text2); transition: all 0.15s; }
+  .btn:hover { background: var(--surface2); color: var(--text); }
+  .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent-dark); }
+  .btn-primary:hover { background: var(--accent-dark); }
+  .btn-danger { background: #fee2e2; color: var(--danger); border-color: #fca5a5; }
+  .btn-danger:hover { background: #fecaca; }
+
+  /* LAYOUT */
+  .layout { display: flex; min-height: calc(100vh - 56px); }
+
+  /* SIDEBAR */
+  .sidebar { width: 220px; background: var(--surface); border-right: 1px solid var(--border); padding: 1.25rem 0; flex-shrink: 0; position: sticky; top: 56px; height: calc(100vh - 56px); overflow-y: auto; }
+  .sidebar-label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text3); padding: 0 1.25rem; margin-bottom: 6px; margin-top: 1.25rem; }
+  .sidebar-label:first-child { margin-top: 0; }
+  .cat-item { display: flex; align-items: center; justify-content: space-between; padding: 7px 1.25rem; font-size: 13px; color: var(--text2); cursor: pointer; transition: all 0.12s; border-left: 2px solid transparent; }
+  .cat-item:hover { background: var(--surface2); color: var(--text); }
+  .cat-item.active { background: var(--accent-light); color: var(--accent-dark); border-left-color: var(--accent); font-weight: 500; }
+  .cat-count { font-size: 11px; color: var(--text3); background: var(--surface2); padding: 1px 7px; border-radius: 10px; }
+  .cat-item.active .cat-count { background: #c6e8d6; color: var(--accent-dark); }
+
+  /* MAIN */
+  .main { flex: 1; padding: 1.5rem 2rem; overflow: hidden; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 1.5rem; }
+  .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1rem 1.25rem; }
+  .stat-label { font-size: 12px; color: var(--text3); margin-bottom: 4px; }
+  .stat-value { font-size: 26px; font-weight: 600; color: var(--text); letter-spacing: -0.03em; }
+  .stat-card.danger .stat-value { color: var(--danger); }
+  .stat-card.warn .stat-value { color: var(--warn); }
+
+  /* TOOLBAR */
+  .toolbar { display: flex; gap: 10px; margin-bottom: 1rem; align-items: center; }
+  .search-wrap { position: relative; flex: 1; max-width: 360px; }
+  .search-wrap svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; stroke: var(--text3); }
+  .search-input { width: 100%; padding: 8px 12px 8px 32px; border: 1px solid var(--border); border-radius: var(--radius); font-size: 13px; background: var(--surface); color: var(--text); outline: none; transition: border 0.15s; }
+  .search-input:focus { border-color: var(--accent); }
+  .search-input::placeholder { color: var(--text3); }
+  select.sort { padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); font-size: 13px; background: var(--surface); color: var(--text2); outline: none; cursor: pointer; }
+
+  /* TABLE */
+  .table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th { background: var(--surface2); color: var(--text3); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--border); }
+  tbody td { padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover td { background: #fbfaf8; }
+  .product-name { font-weight: 500; }
+  .cat-pill { display: inline-block; padding: 2px 9px; border-radius: 12px; font-size: 11px; font-weight: 500; white-space: nowrap; }
+  .qty-val { font-weight: 600; font-size: 14px; }
+  .qty-ok { color: var(--accent); }
+  .qty-warn { color: var(--warn); }
+  .qty-danger { color: var(--danger); }
+  .status-badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 10px; }
+  .s-ok { background: var(--accent-light); color: var(--accent-dark); }
+  .s-warn { background: var(--warn-light); color: var(--warn); }
+  .s-danger { background: var(--danger-light); color: var(--danger); }
+  .action-btn { background: none; border: none; cursor: pointer; color: var(--text3); padding: 4px 7px; border-radius: 6px; font-size: 14px; transition: all 0.12s; }
+  .action-btn:hover { background: var(--surface2); color: var(--text); }
+  .empty-row { text-align: center; padding: 3rem; color: var(--text3); font-size: 14px; }
+
+  /* MODAL */
+  .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.35); z-index: 200; align-items: center; justify-content: center; }
+  .modal-overlay.open { display: flex; }
+  .modal { background: var(--surface); border-radius: var(--radius-lg); padding: 1.75rem; width: 360px; box-shadow: 0 8px 32px rgba(0,0,0,0.12); }
+  .modal h2 { font-size: 16px; font-weight: 600; margin-bottom: 1.25rem; }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 12px; color: var(--text2); margin-bottom: 5px; font-weight: 500; }
+  .field input, .field select { width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: var(--radius); font-size: 14px; color: var(--text); background: var(--surface); outline: none; transition: border 0.15s; }
+  .field input:focus, .field select:focus { border-color: var(--accent); }
+  .field input:disabled { background: var(--surface2); color: var(--text3); }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 1.25rem; }
+
+  /* HISTORY */
+  .history-section { margin-top: 1.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+  .history-header { padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--text2); }
+  .history-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; font-size: 13px; border-bottom: 1px solid var(--border); }
+  .history-item:last-child { border-bottom: none; }
+  .h-name { font-weight: 500; }
+  .h-detail { color: var(--text3); font-size: 12px; }
+  .h-arrow { color: var(--accent); font-weight: 600; margin: 0 4px; }
+  .h-time { font-size: 11px; color: var(--text3); }
+
+  /* TOAST */
+  .toast { position: fixed; bottom: 1.5rem; right: 1.5rem; background: var(--text); color: #fff; padding: 10px 18px; border-radius: var(--radius); font-size: 13px; z-index: 300; opacity: 0; transform: translateY(8px); transition: all 0.25s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  @media (max-width: 900px) { .sidebar { display: none; } .stats { grid-template-columns: repeat(2,1fr); } .main { padding: 1rem; } }
+</style>
+</head>
+<body>
+
+<!-- LOADER -->
+<div id="loader">
+  <div class="spinner"></div>
+  <p>Connexion à la base de données…</p>
+</div>
+
+<div id="app" style="display:none">
+  <div class="topbar">
+    <div style="display:flex;align-items:center">
+      <div class="logo">Stock<span>Pro</span></div>
+      <span class="date-badge">Marrakech</span>
+      <span class="sync-dot" id="sync-dot" title="Synchronisation"></span>
+    </div>
+    <div class="topbar-right">
+      <button class="btn btn-danger" onclick="resetStock()">↺ Réinitialiser</button>
+      <button class="btn" onclick="exportCSV()">⬇ CSV</button>
+      <button class="btn btn-primary" onclick="openAddModal()">+ Ajouter</button>
+    </div>
+  </div>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-label">Catégories</div>
+      <div id="sidebar-cats"></div>
+    </aside>
+    <main class="main">
+      <div class="stats" id="stats"></div>
+      <div class="toolbar">
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+          <input class="search-input" type="text" id="search" placeholder="Rechercher un produit…" oninput="render()">
+        </div>
+        <select class="sort" id="sort" onchange="render()">
+          <option value="name">Nom A→Z</option>
+          <option value="qty_asc">Quantité ↑</option>
+          <option value="qty_desc">Quantité ↓</option>
+          <option value="cat">Catégorie</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th>Produit</th><th>Catégorie</th><th>Quantité</th><th>Unité</th><th>Statut</th><th></th>
+          </tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div class="history-section">
+        <div class="history-header">Dernières modifications</div>
+        <div id="history-list"></div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- EDIT MODAL -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <h2 id="modal-title">Modifier le stock</h2>
+    <div class="field"><label>Produit</label><input type="text" id="m-name"></div>
+    <div class="field"><label>Quantité</label><input type="number" id="m-qty" min="0" step="0.5"></div>
+    <div class="field"><label>Unité</label><input type="text" id="m-unit"></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal()">Annuler</button>
+      <button class="btn btn-primary" onclick="saveEdit()">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADD MODAL -->
+<div class="modal-overlay" id="add-modal">
+  <div class="modal">
+    <h2>Ajouter un produit</h2>
+    <div class="field"><label>Nom du produit</label><input type="text" id="a-name" placeholder="Ex: Lait de soja"></div>
+    <div class="field"><label>Catégorie</label><select id="a-cat"></select></div>
+    <div class="field"><label>Quantité</label><input type="number" id="a-qty" min="0" step="0.5" placeholder="0"></div>
+    <div class="field"><label>Unité</label><input type="text" id="a-unit" placeholder="Ex: L, kg, unités…"></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeAddModal()">Annuler</button>
+      <button class="btn btn-primary" onclick="saveAdd()">Ajouter</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- FIREBASE -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBeOZ2tmoQjcfh9J7IV48pLJTvf_a1bGEM",
+  authDomain: "stock-marh.firebaseapp.com",
+  projectId: "stock-marh",
+  storageBucket: "stock-marh.firebasestorage.app",
+  messagingSenderId: "380353612220",
+  appId: "1:380353612220:web:fde70d81e87ae0874883b9"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+// ─── DONNÉES INITIALES ───────────────────────────────────────────────────────
+const INITIAL_ITEMS = [
+  {name:"Lait d'amande",cat:"Produits laitiers",qty:18,unit:"L"},
+  {name:"Lait de coco",cat:"Produits laitiers",qty:18,unit:"L"},
+  {name:"Lait entier",cat:"Produits laitiers",qty:48,unit:"L"},
+  {name:"Lait sans lactose",cat:"Produits laitiers",qty:10,unit:"L"},
+  {name:"Lait de soja",cat:"Produits laitiers",qty:12,unit:"L"},
+  {name:"Lait écrémé 0%",cat:"Produits laitiers",qty:30,unit:"L"},
+  {name:"Lait d'avoine",cat:"Produits laitiers",qty:6,unit:"L"},
+  {name:"Lait demi-écrémé",cat:"Produits laitiers",qty:108,unit:"L"},
+  {name:"Jben",cat:"Produits laitiers",qty:7,unit:"unités"},
+  {name:"Mozzarella",cat:"Produits laitiers",qty:7,unit:"unités"},
+  {name:"Cheddar",cat:"Produits laitiers",qty:2,unit:"unités"},
+  {name:"Boules d'Edam",cat:"Produits laitiers",qty:3,unit:"unités"},
+  {name:"Danone",cat:"Produits laitiers",qty:4,unit:"unités"},
+  {name:"Hulala",cat:"Produits laitiers",qty:6,unit:"unités"},
+  {name:"Jambon",cat:"Charcuterie",qty:3,unit:"unités"},
+  {name:"Khlii",cat:"Charcuterie",qty:4,unit:"unités"},
+  {name:"Pesto",cat:"Charcuterie",qty:4,unit:"unités"},
+  {name:"Farine Kenz",cat:"Épicerie",qty:10,unit:"kg"},
+  {name:"Maïs",cat:"Épicerie",qty:5,unit:"sachets"},
+  {name:"Huile d'olive",cat:"Épicerie",qty:9,unit:"L"},
+  {name:"Huile de table",cat:"Épicerie",qty:10,unit:"L"},
+  {name:"Miel Arabica 800g",cat:"Épicerie",qty:5,unit:"pots"},
+  {name:"Maïzena",cat:"Épicerie",qty:4,unit:"unités"},
+  {name:"Sucre semoule",cat:"Épicerie",qty:6,unit:"kg"},
+  {name:"Sucre sachets 7g",cat:"Épicerie",qty:10,unit:"kg"},
+  {name:"Sucre roux",cat:"Épicerie",qty:2,unit:"paquets 1kg"},
+  {name:"Beurre",cat:"Épicerie",qty:10,unit:"kg"},
+  {name:"Beurre de cacahuète",cat:"Épicerie",qty:6,unit:"unités"},
+  {name:"Knafa/Kunafa",cat:"Épicerie",qty:5,unit:"unités"},
+  {name:"Nutella",cat:"Épicerie",qty:6,unit:"kg"},
+  {name:"Lotus 250g",cat:"Épicerie",qty:6,unit:"pots"},
+  {name:"Granola 350g",cat:"Épicerie",qty:5,unit:"sachets"},
+  {name:"Oreo",cat:"Épicerie",qty:1,unit:"carton"},
+  {name:"Sultan 200g",cat:"Épicerie",qty:7,unit:"unités"},
+  {name:"Curcuma 250g",cat:"Épices",qty:3,unit:"unités"},
+  {name:"Thym 250g",cat:"Épices",qty:2,unit:"unités"},
+  {name:"Poivre noir 250g",cat:"Épices",qty:2,unit:"unités"},
+  {name:"Cumin 250g",cat:"Épices",qty:4,unit:"unités"},
+  {name:"Sel de table 400g",cat:"Épices",qty:5,unit:"unités"},
+  {name:"Vinaigre blanc",cat:"Épices",qty:4,unit:"unités"},
+  {name:"Bananes",cat:"Fruits & Légumes",qty:2,unit:"kg"},
+  {name:"Avocats",cat:"Fruits & Légumes",qty:2,unit:"kg"},
+  {name:"Oranges",cat:"Fruits & Légumes",qty:10,unit:"kg"},
+  {name:"Citrons",cat:"Fruits & Légumes",qty:3,unit:"kg"},
+  {name:"Concombres",cat:"Fruits & Légumes",qty:1,unit:"kg"},
+  {name:"Tomates",cat:"Fruits & Légumes",qty:1,unit:"kg"},
+  {name:"Tomates cerises",cat:"Fruits & Légumes",qty:1,unit:"kg"},
+  {name:"Salades romaines",cat:"Fruits & Légumes",qty:4,unit:"unités"},
+  {name:"Menthe",cat:"Fruits & Légumes",qty:3,unit:"bottes"},
+  {name:"Purée de mangue",cat:"Purées & Sauces",qty:5,unit:"L"},
+  {name:"Purée de fraise",cat:"Purées & Sauces",qty:6,unit:"L"},
+  {name:"Sauce caramel",cat:"Purées & Sauces",qty:6,unit:"bidons 2L"},
+  {name:"Sauce tomate",cat:"Purées & Sauces",qty:1,unit:"bidon 4L"},
+  {name:"Sauce barbecue",cat:"Purées & Sauces",qty:1,unit:"bidon 2kg"},
+  {name:"Sidi Ali 33cl",cat:"Boissons",qty:10,unit:"packs 12"},
+  {name:"Sidi Ali 50cl",cat:"Boissons",qty:4,unit:"packs 12"},
+  {name:"Oulmès 33cl",cat:"Boissons",qty:1,unit:"pack 12"},
+  {name:"Lipton",cat:"Boissons",qty:4,unit:"unités"},
+  {name:"Nestlé",cat:"Boissons",qty:7,unit:"unités"},
+  {name:"Soya 150ml",cat:"Boissons",qty:3,unit:"unités"},
+  {name:"Café Sidamo",cat:"Café & Thé",qty:31.5,unit:"kg"},
+  {name:"Café Lekempti",cat:"Café & Thé",qty:27,unit:"kg"},
+  {name:"Sultan Thé Infusion",cat:"Café & Thé",qty:7,unit:"boîtes 20s"},
+  {name:"Red Velvet",cat:"Pâtisserie",qty:8,unit:"cartons"},
+  {name:"Brownie",cat:"Pâtisserie",qty:11,unit:"cartons"},
+  {name:"Tarte Citron",cat:"Pâtisserie",qty:6,unit:"cartons"},
+  {name:"Tarte Amande Framboise",cat:"Pâtisserie",qty:4,unit:"cartons"},
+  {name:"Tiramisu",cat:"Pâtisserie",qty:8,unit:"cartons"},
+  {name:"Oreo Cake",cat:"Pâtisserie",qty:7,unit:"cartons"},
+  {name:"Carrot Cake",cat:"Pâtisserie",qty:8,unit:"cartons"},
+  {name:"Cake Vanille",cat:"Cakes",qty:2.5,unit:"unités"},
+  {name:"Cake Citron",cat:"Cakes",qty:1,unit:"unité"},
+  {name:"Cake Chocolat",cat:"Cakes",qty:2,unit:"unités"},
+  {name:"Cookie Classic",cat:"Cookies",qty:10,unit:"pièces"},
+  {name:"Cookie Double Chocolat",cat:"Cookies",qty:18,unit:"pièces"},
+  {name:"Panini",cat:"Pain & Sandwiches",qty:26,unit:"pièces"},
+  {name:"Mini pain semoule",cat:"Pain & Sandwiches",qty:10,unit:"pièces"},
+  {name:"Mini pain complet",cat:"Pain & Sandwiches",qty:12,unit:"pièces"},
+  {name:"Mini pain orge",cat:"Pain & Sandwiches",qty:7,unit:"pièces"},
+  {name:"Bun",cat:"Pain & Sandwiches",qty:23,unit:"pièces"},
+  {name:"Pain de mie blanc",cat:"Pain & Sandwiches",qty:2,unit:"unités"},
+  {name:"Pain céréales",cat:"Pain & Sandwiches",qty:6,unit:"unités"},
+  {name:"Bagel nature",cat:"Pain & Sandwiches",qty:2,unit:"pièces"},
+  {name:"Bagel sésame",cat:"Pain & Sandwiches",qty:10,unit:"pièces"},
+  {name:"Pain suisse",cat:"Viennoiseries",qty:60,unit:"pièces"},
+  {name:"Pain au chocolat",cat:"Viennoiseries",qty:70,unit:"pièces"},
+  {name:"Croissant",cat:"Viennoiseries",qty:32,unit:"pièces"},
+  {name:"Gants taille L",cat:"Entretien",qty:4,unit:"boîtes"},
+  {name:"Cellophane",cat:"Entretien",qty:1,unit:"rouleau"},
+  {name:"Aluminium",cat:"Entretien",qty:2,unit:"rouleaux"},
+  {name:"Papier cuisson",cat:"Entretien",qty:1,unit:"paquet 500f"},
+  {name:"Cornichons 670g",cat:"Entretien",qty:1,unit:"bocal"},
+  {name:"Plateaux d'œufs",cat:"Œufs & Pâtisserie",qty:5,unit:"plateaux"},
+  {name:"Levure Alsa",cat:"Œufs & Pâtisserie",qty:2,unit:"paquets 100"},
+  {name:"Vanille Alsa",cat:"Œufs & Pâtisserie",qty:2,unit:"paquets 100"},
+  {name:"Sirop Noisette",cat:"Sirops",qty:108,unit:"bouteilles 1kg"},
+  {name:"Sirop Chocolat",cat:"Sirops",qty:96,unit:"bouteilles 1kg"},
+  {name:"Sirop Vanille",cat:"Sirops",qty:48,unit:"bouteilles 1kg"},
+  {name:"Miel Arabica 20g",cat:"Divers",qty:1,unit:"carton"},
+];
+
+const CAT_STYLES = {
+  "Produits laitiers":  {bg:"#e8f4ee",color:"#1b4332"},
+  "Charcuterie":        {bg:"#fde8e0",color:"#7c2d12"},
+  "Épicerie":           {bg:"#dbeafe",color:"#1e3a5f"},
+  "Épices":             {bg:"#fef3c7",color:"#78350f"},
+  "Fruits & Légumes":   {bg:"#dcfce7",color:"#14532d"},
+  "Purées & Sauces":    {bg:"#fce7f3",color:"#831843"},
+  "Boissons":           {bg:"#ede9fe",color:"#3b0764"},
+  "Café & Thé":         {bg:"#fdf4e3",color:"#5c3d11"},
+  "Pâtisserie":         {bg:"#fee2e2",color:"#7f1d1d"},
+  "Cakes":              {bg:"#ffedd5",color:"#7c2d12"},
+  "Cookies":            {bg:"#fef9c3",color:"#713f12"},
+  "Pain & Sandwiches":  {bg:"#ecfccb",color:"#1a2e05"},
+  "Viennoiseries":      {bg:"#fce7f3",color:"#9d174d"},
+  "Entretien":          {bg:"#e0f2fe",color:"#0c4a6e"},
+  "Œufs & Pâtisserie":  {bg:"#f3e8ff",color:"#4a1d96"},
+  "Sirops":             {bg:"#ccfbf1",color:"#134e4a"},
+  "Divers":             {bg:"#f1f0ea",color:"#44403c"},
+};
+
+// ─── STATE ────────────────────────────────────────────────────────────────────
+let items = [];
+let historyLog = [];
+let editIdx = null;
+let activeTab = "Tous";
+const STOCK_DOC = doc(db, "stock", "inventaire");
+const HISTORY_DOC = doc(db, "stock", "historique");
+
+// ─── FIRESTORE ────────────────────────────────────────────────────────────────
+function setSyncing(s) {
+  const d = document.getElementById("sync-dot");
+  d.className = "sync-dot " + (s ? "syncing" : "ok");
+}
+
+async function saveToFirestore() {
+  setSyncing(true);
+  try {
+    await setDoc(STOCK_DOC, { items, updatedAt: new Date().toISOString() });
+    await setDoc(HISTORY_DOC, { log: historyLog.slice(-50) });
+  } catch(e) { showToast("⚠️ Erreur de sauvegarde"); console.error(e); }
+  setSyncing(false);
+}
+
+async function init() {
+  try {
+    const snap = await getDoc(STOCK_DOC);
+    if (snap.exists() && snap.data().items && snap.data().items.length > 0) {
+      items = snap.data().items;
+    } else {
+      items = JSON.parse(JSON.stringify(INITIAL_ITEMS));
+      await setDoc(STOCK_DOC, { items, updatedAt: new Date().toISOString() });
+    }
+    const hSnap = await getDoc(HISTORY_DOC);
+    if (hSnap.exists()) historyLog = hSnap.data().log || [];
+  } catch(e) {
+    items = JSON.parse(JSON.stringify(INITIAL_ITEMS));
+    console.error("Firebase error:", e);
+  }
+
+  // Écoute temps réel
+  onSnapshot(STOCK_DOC, (snap) => {
+    if (snap.exists() && snap.data().items) {
+      items = snap.data().items;
+      render();
+    }
+  });
+  onSnapshot(HISTORY_DOC, (snap) => {
+    if (snap.exists()) historyLog = snap.data().log || [];
+    renderHistory();
+  });
+
+  document.getElementById("loader").style.display = "none";
+  document.getElementById("app").style.display = "block";
+  setSyncing(false);
+  render();
+}
+
+// ─── RENDU ────────────────────────────────────────────────────────────────────
+function status(qty) {
+  if (qty <= 2) return {label:"Critique",cls:"s-danger",qcls:"qty-danger"};
+  if (qty <= 5) return {label:"Faible",cls:"s-warn",qcls:"qty-warn"};
+  return {label:"OK",cls:"s-ok",qcls:"qty-ok"};
+}
+
+function renderStats() {
+  const total = items.length;
+  const crit = items.filter(i=>i.qty<=2).length;
+  const faible = items.filter(i=>i.qty>2&&i.qty<=5).length;
+  const cats = [...new Set(items.map(i=>i.cat))].length;
+  document.getElementById("stats").innerHTML = `
+    <div class="stat-card"><div class="stat-label">Produits</div><div class="stat-value">${total}</div></div>
+    <div class="stat-card"><div class="stat-label">Catégories</div><div class="stat-value">${cats}</div></div>
+    <div class="stat-card warn"><div class="stat-label">Stock faible</div><div class="stat-value">${faible}</div></div>
+    <div class="stat-card danger"><div class="stat-label">Stock critique</div><div class="stat-value">${crit}</div></div>`;
+}
+
+function renderSidebar() {
+  const cats = [...new Set(items.map(i=>i.cat))].sort();
+  const all = [["Tous", items.length], ...cats.map(c=>[c, items.filter(i=>i.cat===c).length])];
+  document.getElementById("sidebar-cats").innerHTML = all.map(([c,n])=>
+    `<div class="cat-item ${activeTab===c?'active':''}" onclick="window._setTab('${c.replace(/'/g,"\\'")}')">${c}<span class="cat-count">${n}</span></div>`
+  ).join("");
+}
+
+function renderHistory() {
+  const hl = document.getElementById("history-list");
+  if (!historyLog.length) {
+    hl.innerHTML = `<div class="history-item"><span style="color:var(--text3)">Aucune modification pour le moment.</span></div>`;
+    return;
+  }
+  hl.innerHTML = [...historyLog].reverse().slice(0,6).map(h=>`
+    <div class="history-item">
+      <div><span class="h-name">${h.name}</span> <span class="h-detail">${h.from}<span class="h-arrow">→</span>${h.to} ${h.unit}</span></div>
+      <span class="h-time">${h.time}</span>
+    </div>`).join("");
+}
+
+function render() {
+  renderStats();
+  renderSidebar();
+  const q = document.getElementById("search").value.toLowerCase();
+  const sort = document.getElementById("sort").value;
+  let filtered = items.map((it,i)=>({...it,_i:i})).filter(it=>
+    (activeTab==="Tous"||it.cat===activeTab) && (it.name.toLowerCase().includes(q)||it.cat.toLowerCase().includes(q))
+  );
+  if (sort==="name") filtered.sort((a,b)=>a.name.localeCompare(b.name,"fr"));
+  else if (sort==="qty_asc") filtered.sort((a,b)=>a.qty-b.qty);
+  else if (sort==="qty_desc") filtered.sort((a,b)=>b.qty-a.qty);
+  else if (sort==="cat") filtered.sort((a,b)=>a.cat.localeCompare(b.cat,"fr"));
+
+  const tbody = document.getElementById("tbody");
+  if (!filtered.length) { tbody.innerHTML=`<tr><td colspan="6" class="empty-row">Aucun produit trouvé</td></tr>`; return; }
+  tbody.innerHTML = filtered.map(it=>{
+    const cs = CAT_STYLES[it.cat]||{bg:"#f1f0ea",color:"#44403c"};
+    const st = status(it.qty);
+    const qd = it.qty%1===0?it.qty:it.qty.toFixed(1);
+    return `<tr>
+      <td class="product-name">${it.name}</td>
+      <td><span class="cat-pill" style="background:${cs.bg};color:${cs.color}">${it.cat}</span></td>
+      <td class="qty-val ${st.qcls}">${qd}</td>
+      <td style="color:var(--text3)">${it.unit}</td>
+      <td><span class="status-badge ${st.cls}">${st.label}</span></td>
+      <td><button class="action-btn" onclick="window._openModal(${it._i})">✏️</button></td>
+    </tr>`;
+  }).join("");
+  renderHistory();
+}
+
+// ─── ACTIONS ──────────────────────────────────────────────────────────────────
+window._setTab = (t) => { activeTab = t; render(); };
+
+window._openModal = (idx) => {
+  editIdx = idx;
+  const it = items[idx];
+  document.getElementById("m-name").value = it.name;
+  document.getElementById("m-qty").value = it.qty;
+  document.getElementById("m-unit").value = it.unit;
+  document.getElementById("modal-title").textContent = "Modifier : "+it.name;
+  document.getElementById("modal").classList.add("open");
+};
+
+window.closeModal = () => { document.getElementById("modal").classList.remove("open"); editIdx=null; };
+
+window.saveEdit = async () => {
+  if (editIdx===null) return;
+  const nq = parseFloat(document.getElementById("m-qty").value);
+  const nu = document.getElementById("m-unit").value.trim();
+  if (isNaN(nq)||nq<0) return;
+  const it = items[editIdx];
+  const nn = document.getElementById("m-name").value.trim();
+  if (!nn) return;
+  const t = new Date().toLocaleString("fr-FR",{hour:"2-digit",minute:"2-digit",day:"2-digit",month:"2-digit"});
+  historyLog.push({name:nn||it.name, from:it.qty%1===0?it.qty:it.qty.toFixed(1), to:nq%1===0?nq:nq.toFixed(1), unit:nu, time:t});
+  items[editIdx].name = nn;
+  items[editIdx].qty = nq;
+  items[editIdx].unit = nu;
+  closeModal();
+  showToast("Sauvegarde en cours…");
+  await saveToFirestore();
+  showToast("✓ Modifié et synchronisé");
+};
+
+window.openAddModal = () => {
+  const sel = document.getElementById("a-cat");
+  sel.innerHTML = [...new Set(items.map(i=>i.cat))].sort().map(c=>`<option>${c}</option>`).join("");
+  ["a-name","a-qty","a-unit"].forEach(id=>document.getElementById(id).value="");
+  document.getElementById("add-modal").classList.add("open");
+};
+window.closeAddModal = () => document.getElementById("add-modal").classList.remove("open");
+
+window.saveAdd = async () => {
+  const name = document.getElementById("a-name").value.trim();
+  const cat = document.getElementById("a-cat").value;
+  const qty = parseFloat(document.getElementById("a-qty").value);
+  const unit = document.getElementById("a-unit").value.trim();
+  if (!name||isNaN(qty)||!unit) { showToast("Remplissez tous les champs"); return; }
+  items.push({name,cat,qty,unit});
+  closeAddModal();
+  await saveToFirestore();
+  showToast("✓ Produit ajouté et synchronisé");
+};
+
+window.resetStock = async () => {
+  if (!confirm("Réinitialiser tout le stock à l'inventaire du 11/06/2026 ?")) return;
+  items = JSON.parse(JSON.stringify(INITIAL_ITEMS));
+  historyLog = [];
+  await saveToFirestore();
+  showToast("✓ Stock réinitialisé");
+};
+
+window.exportCSV = () => {
+  const rows = [["Produit","Catégorie","Quantité","Unité","Statut"]];
+  items.forEach(it=>rows.push([it.name,it.cat,it.qty,it.unit,status(it.qty).label]));
+  const csv = rows.map(r=>r.map(v=>`"${v}"`).join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}));
+  a.download = "stock_"+new Date().toISOString().slice(0,10)+".csv";
+  a.click();
+  showToast("✓ Export CSV téléchargé");
+};
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  setTimeout(()=>t.classList.remove("show"), 2500);
+}
+
+document.getElementById("modal").addEventListener("click",e=>{ if(e.target===document.getElementById("modal")) closeModal(); });
+document.getElementById("add-modal").addEventListener("click",e=>{ if(e.target===document.getElementById("add-modal")) closeAddModal(); });
+document.getElementById("search").addEventListener("input", render);
+document.getElementById("sort").addEventListener("change", render);
+
+init();
+</script>
+</body>
+</html>
